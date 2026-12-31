@@ -5,6 +5,7 @@ import { useRoleStore } from "@/store/role";
 import { useGameStore } from "@/store/game";
 import { cloudSyncState, pullFromCloud } from "@/utils/cloudSync";
 import { isBrowseMode } from "@/utils/browseMode";
+import { resolveGameRootDirectory } from "@/utils/gameDirectory";
 import { attachBagBooksToRecords, importMonsterRecords } from "@/utils/monsterImport";
 import {
     attachMingyiProgressToRecords,
@@ -22,7 +23,7 @@ import {
 /**
  * 自动读取游戏目录里的统计文件：
  * - 开关状态保存在 localStorage，刷新 / 重新打开网页仍然是打开状态；
- * - SeasunGame 目录句柄保存在 IndexedDB，下次打开尝试直接恢复读取；
+ * - 游戏目录句柄保存在 IndexedDB，下次打开尝试直接恢复读取；
  * - 打开开关后每 30 秒和云端同步一样检查一次：先读云端（拉取别的设备的修改），
  *   再检查 monster_skills.db / bag_stat.v4.db 的大小和修改时间；本地有变化就
  *   重新解析并更新角色（修改随后会自动上传云端）。
@@ -281,7 +282,7 @@ const checkForChanges = async (reason: "poll" | "focus" | "startup") => {
 
 const beginWatching = async (handle: any) => {
     directoryHandle = handle;
-    autoImportState.directoryName = handle.name || "SeasunGame";
+    autoImportState.directoryName = handle.name || "游戏文件夹";
     const stored = localStorage.getItem(SIGNATURE_KEY) || "";
     lastSignature = stored;
     const current = await readSignature(handle);
@@ -316,7 +317,7 @@ export const resumeAutoImport = async (interactive = false): Promise<boolean> =>
             return false;
         }
         directoryHandle = handle;
-        autoImportState.directoryName = handle.name || "SeasunGame";
+        autoImportState.directoryName = handle.name || "游戏文件夹";
         let permission = "granted";
         if (typeof handle.queryPermission === "function") {
             permission = await handle.queryPermission({ mode: "read" });
@@ -328,8 +329,17 @@ export const resumeAutoImport = async (interactive = false): Promise<boolean> =>
             stopPolling();
             autoImportState.needsPermission = permission === "prompt";
             if (permission === "denied") {
-                autoImportState.error = "浏览器已拒绝访问该文件夹，请重新选择 SeasunGame 文件夹授权";
+                autoImportState.error = "浏览器已拒绝访问该文件夹，请重新选择游戏文件夹授权";
             }
+            return false;
+        }
+        try {
+            handle = await resolveGameRootDirectory(handle);
+            directoryHandle = handle;
+            autoImportState.directoryName = handle.name || "游戏文件夹";
+        } catch (error) {
+            autoImportState.error = messageOf(error);
+            stopPolling();
             return false;
         }
         autoImportState.needsPermission = false;
@@ -358,10 +368,10 @@ export const setAutoImportEnabled = async (enabled: boolean) => {
     await resumeAutoImport(true);
 };
 
-/** 记录用户刚选的 SeasunGame 目录，并把当前文件状态设为基线。 */
+/** 记录用户刚选的游戏目录，并把当前文件状态设为基线。 */
 export const rememberAutoImportDirectory = async (handle: any) => {
     directoryHandle = handle;
-    autoImportState.directoryName = handle.name || "SeasunGame";
+    autoImportState.directoryName = handle.name || "游戏文件夹";
     try {
         await saveDirectoryHandle(handle);
     } catch (error) {

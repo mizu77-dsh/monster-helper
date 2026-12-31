@@ -1,5 +1,6 @@
 import { decodeBinaryLuaTable, loadSqlJs, type MonsterSkillRecord } from "./monsterSkillsDb";
 import { parseMingyiRoleStatProgress } from "./mingyiRoleStat";
+import { resolveGameRootDirectory } from "./gameDirectory";
 
 /**
  * 茗伊角色统计的百战剩余次数。
@@ -162,8 +163,9 @@ export const parseMingyiProgressDatabase = async (buffer: ArrayBuffer): Promise<
 /** 读取 <SeasunGame>/Game/JX3/bin/zhcn_hd/interface/my#data/<GUID>@zhcn_hd/userdata/userdata.db。 */
 export const readMingyiProgressFileFromDirectory = async (root: any, guid: string): Promise<File | null> => {
     if (!/^\d+$/.test(guid)) return null;
-    let current = root;
+    let current: any;
     try {
+        current = await resolveGameRootDirectory(root);
         for (const segment of MINGYI_DATA_ROOT_SEGMENTS) current = await current.getDirectoryHandle(segment);
         current = await current.getDirectoryHandle(`${guid}@zhcn_hd`);
         current = await current.getDirectoryHandle("userdata");
@@ -175,8 +177,9 @@ export const readMingyiProgressFileFromDirectory = async (root: any, guid: strin
 };
 
 const getMingyiDataDirectory = async (root: any): Promise<any | null> => {
-    let current = root;
+    let current: any;
     try {
+        current = await resolveGameRootDirectory(root);
         for (const segment of MINGYI_DATA_ROOT_SEGMENTS) current = await current.getDirectoryHandle(segment);
         return current;
     } catch {

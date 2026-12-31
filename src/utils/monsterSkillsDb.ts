@@ -5,6 +5,7 @@
  * 它是一个普通 SQLite，表 data(key, value) 每行对应一个角色；
  * value 是 LM 的二进制 Lua table（t/s/n/b 标签），包含 spirit / endurance / levels。
  */
+import { resolveGameRootDirectory } from "./gameDirectory";
 
 export interface MonsterSkillRecord {
     guid: string;
@@ -251,15 +252,15 @@ export const parseBagStatisticsDatabase = async (buffer: ArrayBuffer): Promise<R
     }
 };
 
-/** 从用户选择的 SeasunGame 目录句柄出发，按固定路径取 monster_skills.db 文件。 */
+/** 从用户选择的文件夹（游戏安装目录，或它的上一级）出发，按固定路径取 monster_skills.db 文件。 */
 export const readMonsterSkillsFileFromDirectory = async (root: any): Promise<File> => {
-    let current = root;
+    let current = await resolveGameRootDirectory(root);
     for (let i = 0; i < MONSTER_DB_PATH_SEGMENTS.length - 1; i++) {
         try {
             current = await current.getDirectoryHandle(MONSTER_DB_PATH_SEGMENTS[i]);
         } catch {
             throw new Error(
-                `没有找到 ${MONSTER_DB_PATH_SEGMENTS.slice(0, i + 1).join("\\")}；请确认选择的是 SeasunGame 这个文件夹`
+                `没有找到 ${MONSTER_DB_PATH_SEGMENTS.slice(0, i + 1).join("\\")}；请选择游戏安装文件夹（或它的上一级文件夹）`
             );
         }
     }
@@ -273,9 +274,9 @@ export const readMonsterSkillsFileFromDirectory = async (root: any): Promise<Fil
     return handle.getFile();
 };
 
-/** 从 SeasunGame 目录句柄按固定路径取角色统计背包库 bag_stat.v4.db。 */
+/** 从用户选择的文件夹按固定路径取角色统计背包库 bag_stat.v4.db。 */
 export const readBagStatisticsFileFromDirectory = async (root: any): Promise<File> => {
-    let current = root;
+    let current = await resolveGameRootDirectory(root);
     for (let i = 0; i < BAG_STAT_PATH_SEGMENTS.length - 1; i++) {
         try {
             current = await current.getDirectoryHandle(BAG_STAT_PATH_SEGMENTS[i]);
@@ -301,7 +302,7 @@ export const readBagStatisticsFileFromDirectory = async (root: any): Promise<Fil
  * 返回 `${server}\u0000${roleName}` → 账号名数组（同名同服若出现在多账号下则不唯一）。
  */
 export const readAccountRoleMapFromSeasunDirectory = async (root: any): Promise<Record<string, string[]>> => {
-    let current = root;
+    let current = await resolveGameRootDirectory(root);
     for (const segment of ["Game", "JX3", "bin", "zhcn_hd", "userdata"]) {
         try {
             current = await current.getDirectoryHandle(segment);

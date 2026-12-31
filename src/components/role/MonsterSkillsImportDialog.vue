@@ -11,7 +11,7 @@
         <n-flex vertical :size="12">
             <n-alert type="info">
                 <n-text>
-                    选择 <b>SeasunGame</b> 文件夹，网页会读取
+                    选择 <b>游戏安装文件夹</b>（名称不限，如 SeasunGame、剑网3 等；选到它的上一级也会自动往下找一层），网页会读取
                     <n-text code>Game\JX3\bin\zhcn_hd\interface\lm#data\!all-users@zhcn_hd\userdata\monster_skills.db</n-text>
                     以及
                     <n-text code>Game\JX3\bin\zhcn_hd\interface\my#data\!all-users@zhcn_hd\userdata\role_statistics\bag_stat.v4.db</n-text>
@@ -21,7 +21,7 @@
 
             <n-flex align="center" :size="8">
                 <n-button type="primary" :loading="loading" @click="onPickDirectory">
-                    选择 SeasunGame 文件夹
+                    选择游戏文件夹
                 </n-button>
                 <n-button text type="primary" :disabled="loading" @click="fileInput?.click()">
                     直接选择 monster_skills.db 文件
@@ -51,7 +51,7 @@
                 :type="autoImportState.error ? 'warning' : autoImportState.watching ? 'success' : 'default'"
             >
                 <template v-if="autoImportState.watching">
-                    已开启，正在监视 <b>{{ autoImportState.directoryName || "SeasunGame" }}</b>；文件变化后会自动读取并更新角色（已连接云同步时会自动保存）。
+                    已开启，正在监视 <b>{{ autoImportState.directoryName || "游戏文件夹" }}</b>；文件变化后会自动读取并更新角色（已连接云同步时会自动保存）。
                     <template v-if="autoImportState.lastImportedAt">
                         最近自动同步：{{ new Date(autoImportState.lastImportedAt).toLocaleTimeString() }}（{{ autoImportState.lastResult }}）
                     </template>
@@ -61,7 +61,7 @@
                     <n-button size="tiny" type="primary" @click="onResumeAutoImport">恢复读取</n-button>
                 </template>
                 <template v-else>
-                    自动读取已开启：请点击上方「选择 SeasunGame 文件夹」完成授权。
+                    自动读取已开启：请点击上方「选择游戏文件夹」完成授权。
                 </template>
             </n-alert>
             <n-alert v-if="autoImportState.enabled && autoImportState.error" type="warning" :title="autoImportState.error" />
@@ -164,6 +164,7 @@ import {
     type MonsterSkillRecord,
 } from "@/utils/monsterSkillsDb";
 import { getSchoolNameByForceId } from "@/utils/game";
+import { resolveGameRootDirectory } from "@/utils/gameDirectory";
 import { attachBagBooksToRecords, findExistingRole, importMonsterRecords } from "@/utils/monsterImport";
 import {
     attachMingyiProgressToRecords,
@@ -252,7 +253,8 @@ const onPickDirectory = async () => {
     reset();
     loading.value = true;
     try {
-        const root = await (window as any).showDirectoryPicker({ id: "seasun-game", mode: "read" });
+        const picked = await (window as any).showDirectoryPicker({ id: "seasun-game", mode: "read" });
+        const root = await resolveGameRootDirectory(picked);
         await rememberAutoImportDirectory(root);
         const file = await readMonsterSkillsFileFromDirectory(root);
         let accountMap: Record<string, string[]> = {};
@@ -261,7 +263,7 @@ const onPickDirectory = async () => {
         } catch {
             // userdata 缺失时退回按区服分组
         }
-        await loadFile(file, `SeasunGame 目录 · ${file.name}`);
+        await loadFile(file, `游戏目录（${root.name}） · ${file.name}`);
         for (const record of records.value) {
             const accounts = accountMap[`${record.server}\u0000${record.name}`];
             if (accounts && accounts.length === 1) record.account = accounts[0];
@@ -319,7 +321,7 @@ const onToggleAutoImport = async (value: boolean) => {
     }
     if (autoImportState.watching) message.success("自动读取已开启");
     else if (autoImportState.needsPermission) message.warning("自动读取已开启，请确认文件夹访问权限");
-    else message.info("自动读取已开启，请选择 SeasunGame 文件夹完成授权");
+    else message.info("自动读取已开启，请选择游戏文件夹完成授权");
 };
 
 const onResumeAutoImport = async () => {

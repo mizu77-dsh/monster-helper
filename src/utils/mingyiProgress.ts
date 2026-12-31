@@ -1,6 +1,6 @@
 import { decodeBinaryLuaTable, loadSqlJs, type MonsterSkillRecord } from "./monsterSkillsDb";
 import { parseMingyiRoleStatProgress } from "./mingyiRoleStat";
-import { resolveGameRootDirectory } from "./gameDirectory";
+import { GAME_INTERFACE_SEGMENTS, getGameInterfaceDirectory } from "./gameDirectory";
 
 /**
  * 茗伊角色统计的百战剩余次数。
@@ -165,8 +165,10 @@ export const readMingyiProgressFileFromDirectory = async (root: any, guid: strin
     if (!/^\d+$/.test(guid)) return null;
     let current: any;
     try {
-        current = await resolveGameRootDirectory(root);
-        for (const segment of MINGYI_DATA_ROOT_SEGMENTS) current = await current.getDirectoryHandle(segment);
+        current = await getGameInterfaceDirectory(root);
+        for (const segment of MINGYI_DATA_ROOT_SEGMENTS.slice(GAME_INTERFACE_SEGMENTS.length)) {
+            current = await current.getDirectoryHandle(segment);
+        }
         current = await current.getDirectoryHandle(`${guid}@zhcn_hd`);
         current = await current.getDirectoryHandle("userdata");
         const handle = await current.getFileHandle("userdata.db");
@@ -179,8 +181,10 @@ export const readMingyiProgressFileFromDirectory = async (root: any, guid: strin
 const getMingyiDataDirectory = async (root: any): Promise<any | null> => {
     let current: any;
     try {
-        current = await resolveGameRootDirectory(root);
-        for (const segment of MINGYI_DATA_ROOT_SEGMENTS) current = await current.getDirectoryHandle(segment);
+        current = await getGameInterfaceDirectory(root);
+        for (const segment of MINGYI_DATA_ROOT_SEGMENTS.slice(GAME_INTERFACE_SEGMENTS.length)) {
+            current = await current.getDirectoryHandle(segment);
+        }
         return current;
     } catch {
         return null;

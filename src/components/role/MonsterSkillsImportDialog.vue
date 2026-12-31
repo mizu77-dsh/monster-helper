@@ -11,7 +11,7 @@
         <n-flex vertical :size="12">
             <n-alert type="info">
                 <n-text>
-                    选择 <b>游戏安装文件夹</b>（名称不限，如 SeasunGame、剑网3 等；选到它的上一级也会自动往下找一层），网页会读取
+                    选择 <b>游戏安装文件夹</b> 或路径中任意一层文件夹（如 Game、JX3、bin、zhcn_hd、interface；安装文件夹名称不限，也可以是 SeasunGame、剑网3 等；选到安装文件夹的上级也能自动往下找），网页会读取
                     <n-text code>Game\JX3\bin\zhcn_hd\interface\lm#data\!all-users@zhcn_hd\userdata\monster_skills.db</n-text>
                     以及
                     <n-text code>Game\JX3\bin\zhcn_hd\interface\my#data\!all-users@zhcn_hd\userdata\role_statistics\bag_stat.v4.db</n-text>
@@ -129,9 +129,9 @@
                     角色身份按游戏 GUID 识别：同 GUID 覆盖更新（改名、转服、转账号后仍认同一角色），不同 GUID 新建角色。
                 </n-text>
                 <n-text depth="3">
-                    百战剩余次数来自茗伊角色统计的每个角色 userdata.db；当前周读到 0+0
-                    会自动把进度标记为已完成，否则标为未打完；不是满次数 12+6（随机）或 0+0
-                    时，会按「x定y随」自动写入进度备注，不覆盖手写备注。茗伊目前只在当日首次加载时保存这份快照；登录后如果又打了百战，要等下次登录刷新文件才会自动更新进度。
+                    百战剩余次数来自茗伊角色统计：同时读取角色统计的 role_stat.jx3dat 和登录快照
+                    userdata.db，当前周取时间较新的一份。当前周读到 0+0 会自动把进度标记为已完成，否则标为未打完；不是满次数
+                    12+6（随机）或 0+0 时，会按「x定y随」自动写入进度备注，不覆盖手写备注。茗伊面板的实时值需要等切角色、退出、重载插件，或在茗伊里点「立即保存数据」写盘后，网页才能读到。
                 </n-text>
                 <n-text depth="3">
                     精耐不手填：导入只写技能等级，角色页会按新赛季 13 重系数自动算出精神/耐力。
@@ -263,7 +263,7 @@ const onPickDirectory = async () => {
         } catch {
             // userdata 缺失时退回按区服分组
         }
-        await loadFile(file, `游戏目录（${root.name}） · ${file.name}`);
+        await loadFile(file, `所选文件夹（${root.name}） · ${file.name}`);
         for (const record of records.value) {
             const accounts = accountMap[`${record.server}\u0000${record.name}`];
             if (accounts && accounts.length === 1) record.account = accounts[0];

@@ -404,9 +404,9 @@ function createRoleRow(role: Role, boss: string): RoleBossRow | null {
                 .map(Number)
                 .filter((bookLevel) => bookLevel > level)
                 .sort((a, b) => a - b);
-            // 首领页显示的是“对应技能重数”的紫书：技能一重就取一重书，十三重取十三重书。
-            // 未学习的技能用一重书（入门书）的价格。
-            const priceLevel = Math.max(1, level);
+            // 首领页看的是“还能怎么提升”：九重书可以直接把未满九重的招式提到九重，
+            // 所以 0-8 重都看九重书；已达九重后看下一重书，十三重满级则看十三重书本身。
+            const priceLevel = level < 9 ? 9 : Math.min(13, level + 1);
             const purplePriceCandidates = (purpleBookCandidatesBySkill.value.get(skill.id) || [])
                 .filter((book) => book.level === priceLevel)
                 .map((book) => ({ itemId: book.itemId, name: book.name }));

@@ -161,6 +161,14 @@
                                         </n-tooltip>
                                         {{ gameStore.getSkillById(skill.id)?.name }}
                                     </n-text>
+                                    <market-price-tag
+                                        v-if="skill.purplePriceCandidates.length > 0"
+                                        class="u-purple-price"
+                                        :server="row.server"
+                                        :candidates="skill.purplePriceCandidates"
+                                        :title="gameStore.getSkillById(skill.id)?.name || ''"
+                                        compact
+                                    />
                                 </div>
                             </div>
                         </div>
@@ -184,6 +192,8 @@ import { useSettingStore } from "@/store/setting";
 import { getBossDropSkillEntries } from "@/utils/boss-drop";
 import { iconLink } from "@/utils/game";
 import { getSearchKey, matchSearch } from "@/utils/search";
+import { getMarketPriceItemId } from "@/utils/marketPrice";
+import MarketPriceTag from "@/components/common/MarketPriceTag.vue";
 import { chain, orderBy } from "lodash";
 import type { SelectOption } from "naive-ui";
 
@@ -192,6 +202,18 @@ const router = useRouter();
 const gameStore = useGameStore();
 const roleStore = useRoleStore();
 const settingStore = useSettingStore();
+
+/** 全部紫色招式要诀按技能归类：首领页不依赖背包，所有紫色技能都带价格。 */
+const purplePriceCandidatesBySkill = computed(() => {
+    const result = new Map<number, { itemId: string; name: string }[]>();
+    for (const book of gameStore.books || []) {
+        if (book.itemQuality !== 4 || book.itemId <= 0) continue;
+        const list = result.get(book.skillId) || [];
+        list.push({ itemId: getMarketPriceItemId(book.itemId), name: book.itemName });
+        result.set(book.skillId, list);
+    }
+    return result;
+});
 
 const searchValue = shallowRef("");
 const selectedRoleIds = shallowRef<string[]>([]);
@@ -378,11 +400,13 @@ function createRoleRow(role: Role, boss: string): RoleBossRow | null {
                 .map(Number)
                 .filter((bookLevel) => bookLevel > level)
                 .sort((a, b) => a - b);
+            const purplePriceCandidates = purplePriceCandidatesBySkill.value.get(skill.id) || [];
 
             return {
                 id: skill.id,
                 level,
                 book,
+                purplePriceCandidates,
                 isExtra: noSpiritEnduranceSkills.has(skill.id),
                 isAddon: noThreeLevelSpiritEnduranceSkills.has(skill.id),
                 searchKey: getSearchKey(skill.name),
@@ -393,6 +417,7 @@ function createRoleRow(role: Role, boss: string): RoleBossRow | null {
     return {
         roleId: role.id!,
         roleName: role.name,
+        server: role.server,
         skillList,
         spirit,
         endurance,
@@ -570,6 +595,7 @@ interface ListItem {
 interface RoleBossRow {
     roleId: string;
     roleName: string;
+    server: string;
     skillList: SkillItem[];
     teachLevel: number;
     spirit: number;
@@ -584,6 +610,7 @@ interface SkillItem {
     id: number;
     level: number;
     book: number[];
+    purplePriceCandidates: { itemId: string; name: string }[];
     isExtra: boolean;
     isAddon: boolean;
     searchKey: string;
@@ -692,7 +719,7 @@ interface SkillItem {
     .m-boss-skill-list {
         display: flex;
         gap: 16px;
-        align-items: center;
+        align-items: flex-start;
         min-width: 0;
         overflow-x: auto;
         padding-bottom: 4px;
@@ -704,7 +731,7 @@ interface SkillItem {
         align-items: center;
         gap: 4px;
         position: relative;
-        flex: 0 0 58px;
+        flex: 0 0 72px;
 
         &.is-addon {
             opacity: 0.5;
@@ -746,7 +773,7 @@ interface SkillItem {
 
         .u-name {
             font-size: 12px;
-            max-width: 58px;
+            max-width: 72px;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -767,6 +794,29 @@ interface SkillItem {
             background: rgba(0, 0, 0, 0.62);
             animation: bookTip 0.25s infinite;
             text-shadow: none;
+        }
+
+        :deep(.m-market-price) {
+            --m-coin-color: var(--n-text-color);
+            --m-coin-label-color: var(--n-text-color-3);
+            --m-coin-icon-size: 15px;
+            --m-coin-font-size: 10.5px;
+            --m-coin-label-size: 8px;
+            max-width: 100%;
+        }
+
+        :deep(.m-market-price .u-coins) {
+            column-gap: 2px;
+            row-gap: 0;
+        }
+
+        :deep(.m-market-price .u-coin) {
+            gap: 0;
+        }
+
+        :deep(.m-market-price .u-amount) {
+            font-size: 10.5px;
+            font-weight: 500;
         }
 
         @keyframes bookTip {
@@ -876,6 +926,20 @@ interface SkillItem {
                 justify-content: center;
                 font-size: 11px;
                 line-height: 1.35;
+            }
+
+            :deep(.m-market-price) {
+                --m-coin-icon-size: 11px;
+                --m-coin-font-size: 9px;
+                --m-coin-label-size: 8px;
+            }
+
+            :deep(.m-market-price .u-coins) {
+                column-gap: 1px;
+            }
+
+            :deep(.m-market-price .u-amount) {
+                font-size: 9px;
             }
         }
     }

@@ -9,7 +9,16 @@
             :key="index"
         >
             <img class="u-icon size-[24px]" :src="iconLink(book.iconId)" alt="" />
-            <span class="u-name">{{ book.itemName }}</span>
+            <div class="u-main">
+                <span class="u-name">{{ book.itemName }}</span>
+                <market-price-tag
+                    v-if="server && priceInfo(book)"
+                    :server="server"
+                    :item-id="priceInfo(book)!.itemId"
+                    :label="priceInfo(book)!.label"
+                    :title="priceInfo(book)!.title"
+                />
+            </div>
             <span class="u-count">x {{ book.count }}</span>
             <n-button @click="emits('use-book', book)" text>
                 <template #icon>
@@ -26,11 +35,26 @@ import { useGameStore } from "@/store/game";
 import { iconLink } from "@/utils/game";
 import { EXCHANGE_SEAL_BOOK_ID, TONGBEN_JIEXI_BOOK_ID } from "@/assets/data/game";
 import { isShuyingPageBookId, shuyingPagesState } from "@/utils/shuyingPages";
+import { SHUYING_IMAGE_PRICE_ITEMS, getMarketPriceItemId } from "@/utils/marketPrice";
+import MarketPriceTag from "@/components/common/MarketPriceTag.vue";
 import { groupBy, sumBy } from "lodash";
 
 const props = defineProps<{
     books: SkillBook[];
+    /** 角色所在服务器；不传时不查询/显示交易行价格（例如识别结果预览）。 */
+    server?: string;
 }>();
+
+const priceInfo = (book: MonsterSkillBook) => {
+    if (isShuyingPageBookId(book.skillId)) {
+        const image = SHUYING_IMAGE_PRICE_ITEMS[book.level];
+        return image ? { itemId: image.itemId, label: "成图", title: image.name } : null;
+    }
+    if (book.itemQuality === 4 && book.itemId > 0) {
+        return { itemId: getMarketPriceItemId(book.itemId), label: "", title: book.itemName };
+    }
+    return null;
+};
 const renderBookItem = computed(() => {
     const result: MonsterSkillBook[] = [];
     const bookGroup = groupBy(props.books, (b) => `${b.id}-${b.level}`);
@@ -92,6 +116,18 @@ const emits = defineEmits<{
     .scrollbar();
 
     .m-book-item {
+        flex-wrap: nowrap;
+        min-width: 0;
+        width: 100%;
+
+        :deep(.m-market-price) {
+            --m-coin-color: #f2dfbb;
+            --m-coin-label-color: #b8ae9e;
+            --m-coin-icon-size: 16px;
+            --m-coin-font-size: 12px;
+            --m-coin-label-size: 10px;
+        }
+
         &.quality-3 {
             color: rgb(0, 126, 255);
         }
@@ -101,11 +137,53 @@ const emits = defineEmits<{
 
         .u-icon {
             background: transparent;
+            flex-shrink: 0;
+        }
+
+        .u-main {
+            flex: 1 1 auto;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 1px;
+        }
+
+        .u-name {
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            line-height: 1.25;
+        }
+
+        .u-count {
+            flex-shrink: 0;
+        }
+
+        > :deep(.n-button) {
+            flex-shrink: 0;
         }
     }
 
     .u-count {
         margin-right: 10px;
+    }
+}
+
+@media (max-width: 768px) {
+    .m-book-container {
+        .m-book-item {
+            gap: 4px !important;
+
+            .u-name {
+                font-size: 12px;
+            }
+        }
+
+        .u-count {
+            margin-right: 0;
+        }
     }
 }
 </style>

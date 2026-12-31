@@ -68,6 +68,7 @@
                     </p>
                     <book-list
                         :books="displayBooks"
+                        :server="role.server"
                         class="m-role-inventory"
                         @use-book="onUseBook($event)"
                     ></book-list>
@@ -422,7 +423,7 @@ defineExpose({
         max-height: 220px;
     }
     .m-role-inventory {
-        max-height: 200px;
+        max-height: 290px;
     }
     .m-role-detail-content {
         display: flex;
@@ -509,7 +510,7 @@ defineExpose({
         }
 
         .m-role-inventory {
-            max-height: 240px;
+            max-height: 300px;
         }
 
         .m-teach-list {

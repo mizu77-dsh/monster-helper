@@ -119,7 +119,7 @@ import { useSettingStore } from "@/store/setting";
 import { getSchoolName, iconLink } from "@/utils/game";
 import { shuyingPagesState } from "@/utils/shuyingPages";
 import { sumBy } from "lodash";
-import { DataTableColumns, SelectOption } from "naive-ui";
+import { darkTheme, DataTableColumns, SelectOption } from "naive-ui";
 import { OnUpdateSorter, TableBaseColumn, TableColumn } from "naive-ui/es/data-table/src/interface";
 import { CSSProperties } from "vue";
 import { useMediaQuery, useResizeObserver } from "@vueuse/core";
@@ -127,6 +127,7 @@ import { VueDraggable } from "vue-draggable-plus";
 import { getSearchKey, matchSearch } from "@/utils/search";
 import EditableValue from "@/components/common/EditableValue.vue";
 import { getCustomCellKey, getCustomRoleValue, setCustomRoleValue } from "@/utils/stat-custom";
+import { currentTheme } from "@/utils/theme";
 
 const settingStore = useSettingStore();
 settingStore.ensureStatProfiles();
@@ -166,6 +167,16 @@ const filterPattern = ref<Record<string, string>>({
 
 // 表格输入框引用
 const filterInputRefs = ref<Record<string, InstanceType<typeof import("naive-ui").NInput> | null>>({});
+
+type StatCrosshairCell = { rowId: string; colKey: string };
+/**
+ * 当前定位格：
+ * - 电脑端跟随鼠标悬停，离开格子即取消；
+ * - 手机端在手指压触（pointerdown）时定位，拖动表格时保持不变。
+ */
+const hoveredCell = ref<StatCrosshairCell | null>(null);
+const touchAnchorCell = ref<StatCrosshairCell | null>(null);
+const activeCell = computed<StatCrosshairCell | null>(() => (isMobile.value ? touchAnchorCell.value : hoveredCell.value));
 
 // 表格列定义
 const onColumnResize = (newWidth: number, _: number, column: TableBaseColumn) => {
@@ -290,6 +301,7 @@ const columns = computed(() => {
             ellipsis: true,
             title() {
                 const divContent: any[] = [];
+                const isSelectedColumn = activeCell.value?.colKey === String(key);
                 if (item.type === "basic") {
                     divContent.push(
                         h(
@@ -331,7 +343,7 @@ const columns = computed(() => {
                 return h(
                     "div",
                     {
-                        class: "u-column-title",
+                        class: ["u-column-title", { "is-crosshair-col-title": isSelectedColumn }],
                     },
                     divContent
                 );
@@ -605,6 +617,37 @@ const columns = computed(() => {
 
         column.width = getColumnWidth(item);
         if (item.fixed) column.fixed = item.fixed;
+        column.cellProps = (row: StatTableDataRow) => {
+            const rowId = String(row.id);
+            const colKey = String(key);
+            const active = activeCell.value;
+            const isCurrent = active?.rowId === rowId && active?.colKey === colKey;
+            const inRow = active?.rowId === rowId && !isCurrent;
+            const inColumn = active?.colKey === colKey && !isCurrent;
+            return {
+                class: [
+                    inRow ? "is-crosshair-row" : "",
+                    inColumn ? "is-crosshair-col" : "",
+                    isCurrent ? "is-crosshair-current" : "",
+                ]
+                    .filter(Boolean)
+                    .join(" ") || undefined,
+                onPointerenter: (event: PointerEvent) => {
+                    if (event.pointerType === "touch") return;
+                    hoveredCell.value = { rowId, colKey };
+                },
+                onPointerleave: (event: PointerEvent) => {
+                    if (event.pointerType === "touch") return;
+                    if (hoveredCell.value?.rowId === rowId && hoveredCell.value?.colKey === colKey) {
+                        hoveredCell.value = null;
+                    }
+                },
+                onPointerdown: (event: PointerEvent) => {
+                    if (event.pointerType !== "touch") return;
+                    touchAnchorCell.value = { rowId, colKey };
+                },
+            };
+        };
         result.push(column);
     }
     return result;
@@ -801,12 +844,20 @@ const writableFilterData = computed({
     },
 });
 const tableStyle = computed((): CSSProperties => {
-    return useSettingStore().stat.background.reduce((style, item) => {
+    const style = useSettingStore().stat.background.reduce((style, item) => {
         if (item.level !== null) {
             style[`--skill-level-${item.level}-bg`] = item.color;
         }
         return style;
     }, {} as CSSProperties);
+    const dark = currentTheme.value === darkTheme;
+    // 沿用 Naive UI 表格悬停灰的色感，并稍微加深一档。
+    // 行、列用同一层半透明灰叠在 12/13 重染色上；定位格本身不叠灰。
+    style["--m-stat-crosshair-wash"] = dark ? "rgba(255, 255, 255, 0.09)" : "rgba(15, 23, 42, 0.06)";
+    style["--m-stat-crosshair-head"] = dark ? "rgba(255, 255, 255, 0.08)" : "rgba(15, 23, 42, 0.05)";
+    // 当前格用站内主色的细圆角框标出来（类似 Excel 活动单元格）。
+    style["--m-stat-crosshair-focus"] = dark ? "#63e2b7" : "#18a058";
+    return style;
 });
 
 // 表格排序事件
@@ -901,6 +952,42 @@ useResizeObserver(tableWrapperRef, (entries) => {
                 .loop-level-bg(@i + 1);
             }
             .loop-level-bg();
+        }
+
+        // 行、列悬停灰由下面的十字高亮接管：关掉 Naive 自带的 tr:hover 灰，
+        // 避免定位格被一起染灰、也避免行格重复叠灰。
+        .n-data-table {
+            --n-merged-td-color-hover: var(--n-merged-td-color);
+            // 排序命中的列不再整列铺灰，只用绿色排序箭头提示。
+            --n-merged-td-color-sorting: var(--n-merged-td-color);
+            --n-merged-th-color-sorting: var(--n-merged-th-color);
+        }
+
+        // 行列的浅灰用 background-image 叠在原有 12/13 重染色上，
+        // 避免被 :has(.level-N) 的 background-color !important 盖掉。
+        .n-data-table-td.is-crosshair-row {
+            background-image: linear-gradient(
+                var(--m-stat-crosshair-wash),
+                var(--m-stat-crosshair-wash)
+            );
+        }
+        .n-data-table-td.is-crosshair-col {
+            background-image: linear-gradient(
+                var(--m-stat-crosshair-wash),
+                var(--m-stat-crosshair-wash)
+            );
+        }
+        .n-data-table-th:has(.u-column-title.is-crosshair-col-title) {
+            background-image: linear-gradient(
+                var(--m-stat-crosshair-head),
+                var(--m-stat-crosshair-head)
+            );
+        }
+        // 当前定位格不叠灰、不提亮，只加一圈细的圆角框。
+        .n-data-table-td.is-crosshair-current {
+            outline: 2px solid var(--m-stat-crosshair-focus);
+            outline-offset: -2px;
+            border-radius: 6px;
         }
 
         .n-data-table .n-data-table-th .n-data-table-filter {

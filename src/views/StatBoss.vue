@@ -203,13 +203,17 @@ const gameStore = useGameStore();
 const roleStore = useRoleStore();
 const settingStore = useSettingStore();
 
-/** 全部紫色招式要诀按技能归类：首领页不依赖背包，所有紫色技能都带价格。 */
-const purplePriceCandidatesBySkill = computed(() => {
-    const result = new Map<number, { itemId: string; name: string }[]>();
+/** 全部紫色招式要诀按技能归类；首领页按技能当前重数取同重数的紫书价格。 */
+const purpleBookCandidatesBySkill = computed(() => {
+    const result = new Map<number, { level: number | null; itemId: string; name: string }[]>();
     for (const book of gameStore.books || []) {
         if (book.itemQuality !== 4 || book.itemId <= 0) continue;
         const list = result.get(book.skillId) || [];
-        list.push({ itemId: getMarketPriceItemId(book.itemId), name: book.itemName });
+        list.push({
+            level: book.level,
+            itemId: getMarketPriceItemId(book.itemId),
+            name: book.itemName,
+        });
         result.set(book.skillId, list);
     }
     return result;
@@ -400,7 +404,12 @@ function createRoleRow(role: Role, boss: string): RoleBossRow | null {
                 .map(Number)
                 .filter((bookLevel) => bookLevel > level)
                 .sort((a, b) => a - b);
-            const purplePriceCandidates = purplePriceCandidatesBySkill.value.get(skill.id) || [];
+            // 首领页显示的是“对应技能重数”的紫书：技能一重就取一重书，十三重取十三重书。
+            // 未学习的技能用一重书（入门书）的价格。
+            const priceLevel = Math.max(1, level);
+            const purplePriceCandidates = (purpleBookCandidatesBySkill.value.get(skill.id) || [])
+                .filter((book) => book.level === priceLevel)
+                .map((book) => ({ itemId: book.itemId, name: book.name }));
 
             return {
                 id: skill.id,

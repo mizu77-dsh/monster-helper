@@ -131,7 +131,7 @@
                                     可传功层数：{{ skillLevelLabel[row.teachLevel] }}
                                 </n-text>
                             </div>
-                            <n-flex class="m-boss-skill-list">
+                            <div class="m-boss-skill-list">
                                 <div
                                     v-for="skill in row.skillList"
                                     :key="skill.id"
@@ -162,7 +162,7 @@
                                         {{ gameStore.getSkillById(skill.id)?.name }}
                                     </n-text>
                                 </div>
-                            </n-flex>
+                            </div>
                         </div>
                     </div>
                 </n-card>
@@ -844,12 +844,39 @@ interface SkillItem {
         }
 
         .m-boss-skill-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
             width: 100%;
-            gap: 12px;
-            padding: 2px 0 6px;
-            -webkit-overflow-scrolling: touch;
-            overscroll-behavior-x: contain;
-            touch-action: pan-x pan-y;
+            align-items: start;
+            gap: 10px 6px;
+            padding: 2px 0 4px;
+            overflow-x: visible;
+            touch-action: pan-y;
+        }
+
+        .m-boss-skill {
+            width: 100%;
+            min-width: 0;
+
+            .u-icon-wrap {
+                width: 40px;
+                height: 40px;
+            }
+
+            .u-level {
+                min-width: 20px;
+                padding: 1px 3px;
+                font-size: 10px;
+                line-height: 13px;
+            }
+
+            .u-name {
+                width: 100%;
+                max-width: 100%;
+                justify-content: center;
+                font-size: 11px;
+                line-height: 1.35;
+            }
         }
     }
 }

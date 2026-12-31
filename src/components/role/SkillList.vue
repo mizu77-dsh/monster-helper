@@ -13,7 +13,7 @@
                     :key="index"
                 >
                     <img class="u-icon" :src="iconLink(skill.icon)" alt="" />
-                    <span class="u-name">{{ skill.name }}</span>
+                    <span class="u-name" :title="skill.name">{{ skill.name }}</span>
                 </div>
             </div>
         </div>
@@ -66,9 +66,9 @@ const displayParseResult = computed(() => {
         gap: 4px;
     }
     .m-skill-list {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px 8px;
     }
     .m-skill-level {
         font-size: 14px;
@@ -80,16 +80,42 @@ const displayParseResult = computed(() => {
         display: flex;
         align-items: center;
         gap: 4px;
-        width: 30%;
+        min-width: 0;
 
         .u-icon {
+            flex: 0 0 20px;
             width: 20px;
             height: 20px;
             object-fit: cover;
         }
 
         .u-name {
+            flex: 1 1 auto;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
             color: #fefefe;
+        }
+    }
+}
+
+@media (max-width: 768px) {
+    .m-skill-container {
+        .m-skill-list {
+            gap: 6px;
+        }
+        .m-skill-item {
+            gap: 3px;
+            .u-icon {
+                flex-basis: 18px;
+                width: 18px;
+                height: 18px;
+            }
+            .u-name {
+                font-size: 12px;
+                line-height: 1.4;
+            }
         }
     }
 }

@@ -3,8 +3,8 @@ import { reactive } from "vue";
 /**
  * 交易行参考价。
  *
- * 价格由 Pages workflow 定时从 JX3BOX 拍卖接口按区服汇总，写到同源的
- * `data/market-prices.json`；网页只读这份快照，避免浏览器跨域限制。
+ * 价格由 Pages workflow 定时从 JX3BOX 当前挂单接口按区服汇总（取在售最低价），
+ * 写到同源的 `data/market-prices.json`；网页只读这份快照，避免浏览器跨域限制。
  * 单位是铜，展示时只换算到“金砖 + 金币”，不展示银、铜。
  */
 export const MARKET_PRICE_TTL_MS = 60_000;

@@ -1,6 +1,6 @@
-// 刷新各区服交易行参考价：武技殊影图·捌/玖 + 全部紫色百战招式要诀。
-// 数据来自 JX3BOX 的公开拍卖聚合接口（按区服批量查询），写入
-// public/data/market-prices.json，由 Pages workflow 定时更新。
+// 刷新各区服交易行“当前在售最低价”：武技殊影图·捌/玖 + 全部紫色百战招式要诀。
+// 数据来自 JX3BOX 的 item-price detail 接口（每个物品/区服取当前挂单，取最低 unit_price），
+// 写入 public/data/market-prices.json，由 Pages workflow 每 10 分钟更新。
 // 用法：node scripts/fetch-market-prices.mjs public/data/market-prices.json
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -8,8 +8,9 @@ import { dirname } from "node:path";
 const output = process.argv[2] || "public/data/market-prices.json";
 const BOOKS = "public/data/monster/books.json";
 const SERVERS = "node_modules/@jx3box/jx3box-data/data/server/server_std.json";
-const AUCTION_API = "https://next2.jx3box.com/api/auction/";
-const BATCH_SIZE = 200;
+const PRICE_API = "https://next2.jx3box.com/api/item-price";
+const SOURCE = "jx3box-item-price-detail";
+const CONCURRENCY = 24;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
@@ -24,94 +25,105 @@ const serverList = [...new Set((await readJson(SERVERS)).filter(Boolean))];
 
 let previousServers = {};
 try {
-    previousServers = (await readJson(output)).servers || {};
+    const previous = await readJson(output);
+    // 旧版快照是拍卖成交价，不能拿来当挂单价的失败兜底；只有同一数据源才沿用失败项。
+    previousServers = previous.source === SOURCE ? previous.servers || {} : {};
 } catch {
     // 首次生成或旧文件不存在
 }
 
-const fetchAuction = async (server, ids, aggregateType) => {
+const fetchCurrentListing = async (server, itemId) => {
     let lastError;
     for (let attempt = 0; attempt < 3; attempt++) {
         try {
-            const response = await fetch(AUCTION_API, {
-                method: "POST",
+            const url = `${PRICE_API}/${encodeURIComponent(itemId)}/detail?server=${encodeURIComponent(
+                server
+            )}&_=${Date.now()}`;
+            const response = await fetch(url, {
                 headers: {
                     Accept: "application/json",
-                    "Content-Type": "application/json",
                     "User-Agent": "monster-helper/1.0 (+https://mizu77-dsh.github.io/monster-helper/)",
                 },
-                body: JSON.stringify({ server, item_ids: ids, aggregate_type: aggregateType }),
-                signal: AbortSignal.timeout(30_000),
+                signal: AbortSignal.timeout(20_000),
             });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const rows = await response.json();
-            if (!Array.isArray(rows)) throw new Error("接口返回不是数组");
-            return rows;
+            const payload = await response.json();
+            if (payload?.code !== 0) throw new Error(payload?.msg || "接口返回失败");
+            const prices = payload?.data?.prices;
+            if (!Array.isArray(prices) || !prices.length) return null;
+
+            // /detail 返回的是当前挂单。最低一条即“现在交易行挂的最低价”。
+            let lowest = null;
+            for (const row of prices) {
+                const price = Number(row?.unit_price);
+                if (Number.isFinite(price) && price > 0 && (lowest === null || price < lowest)) lowest = price;
+            }
+            return lowest;
         } catch (error) {
             lastError = error;
-            await sleep(700 * (attempt + 1));
+            await sleep(600 * (attempt + 1));
         }
     }
     throw lastError;
 };
 
-const takePrice = (prices, row) => {
-    const itemId = String(row?.item_id || "");
-    const price = Number(row?.price);
-    const timestamp = Number(row?.timestamp) || 0;
-    if (!itemIds.has(itemId) || !Number.isFinite(price) || price <= 0) return;
-    const current = prices[itemId];
-    if (!current || timestamp >= current.timestamp) prices[itemId] = { price, timestamp };
-};
-
-const fetchServer = async (server) => {
-    const prices = {};
-    for (let i = 0; i < allItemIds.length; i += BATCH_SIZE) {
-        const chunk = allItemIds.slice(i, i + BATCH_SIZE);
-        const rows = await fetchAuction(server, chunk, "hourly");
-        for (const row of rows) takePrice(prices, row);
-        await sleep(120);
-    }
-    // 最近没有成交的条目再查一次日聚合，尽量不要留下空洞。
-    const missing = allItemIds.filter((id) => !prices[id]);
-    if (missing.length) {
-        for (let i = 0; i < missing.length; i += BATCH_SIZE) {
-            const chunk = missing.slice(i, i + BATCH_SIZE);
-            const rows = await fetchAuction(server, chunk, "daily");
-            for (const row of rows) takePrice(prices, row);
-            await sleep(120);
-        }
-    }
-    return Object.fromEntries(Object.entries(prices).map(([id, value]) => [id, value.price]));
-};
-
-const servers = {};
-const failures = [];
-let fetchedServers = 0;
-
+const tasks = [];
 for (const server of serverList) {
-    try {
-        const prices = await fetchServer(server);
-        servers[server] = prices;
-        fetchedServers++;
-        console.log(`${server}: ${Object.keys(prices).length}/${allItemIds.length} 条有报价`);
-    } catch (error) {
-        failures.push(`${server}: ${error instanceof Error ? error.message : String(error)}`);
-        if (previousServers[server]) servers[server] = previousServers[server];
-        console.warn(`${server}: 更新失败，${previousServers[server] ? "沿用上次快照" : "本次留空"}`);
-    }
+    for (const itemId of allItemIds) tasks.push({ server, itemId });
 }
 
-if (fetchedServers === 0) {
-    throw new Error(`全部区服取价失败：\n${failures.join("\n")}`);
+const pricesByServer = Object.fromEntries(serverList.map((server) => [server, {}]));
+let cursor = 0;
+let done = 0;
+let missing = 0;
+let failures = 0;
+let reused = 0;
+const failureSamples = [];
+
+const worker = async () => {
+    while (true) {
+        const index = cursor++;
+        if (index >= tasks.length) return;
+        const { server, itemId } = tasks[index];
+        try {
+            const price = await fetchCurrentListing(server, itemId);
+            if (price === null) {
+                missing++;
+            } else {
+                pricesByServer[server][itemId] = price;
+            }
+        } catch (error) {
+            failures++;
+            const previous = previousServers[server]?.[itemId];
+            if (Number.isFinite(previous) && previous > 0) {
+                pricesByServer[server][itemId] = previous;
+                reused++;
+            }
+            if (failureSamples.length < 8) {
+                failureSamples.push(`${server} ${itemId}: ${error instanceof Error ? error.message : String(error)}`);
+            }
+        } finally {
+            done++;
+            if (done % 1000 === 0) console.log(`progress ${done}/${tasks.length}`);
+        }
+    }
+};
+
+await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
+
+if (failures > tasks.length / 2) {
+    throw new Error(`交易行挂单价更新失败过多（${failures}/${tasks.length}）：\n${failureSamples.join("\n")}`);
 }
 
 const snapshot = {
     updatedAt: Date.now(),
-    source: "jx3box-auction",
-    servers,
+    source: SOURCE,
+    servers: pricesByServer,
 };
 await mkdir(dirname(output), { recursive: true });
 await writeFile(output, JSON.stringify(snapshot), "utf8");
-console.log(`market prices synced: ${fetchedServers}/${serverList.length} servers, ${allItemIds.length} items -> ${output}`);
-if (failures.length) console.warn(failures.join("\n"));
+console.log(
+    `market listing prices synced: ${serverList.length} servers, ${allItemIds.length} items, ` +
+        `${tasks.length - failures} ok, ${missing} no listing, ${failures} failed (${reused} reused), -> ${output}`
+);
+if (failureSamples.length) console.warn(failureSamples.join("\n"));

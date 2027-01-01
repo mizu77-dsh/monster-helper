@@ -103,7 +103,7 @@ const tooltipText = computed(() => {
     if (displayStatus.value === "ready" && lookup.value) {
         const time = new Date(marketPriceCatalogState.updatedAt || marketPriceCatalogState.fetchedAt);
         const clock = `${String(time.getHours()).padStart(2, "0")}:${String(time.getMinutes()).padStart(2, "0")}`;
-        return `交易行近期成交价：${formatMarketPrice(lookup.value.price)}（${props.server} · ${clock} 更新，点击可刷新）`;
+        return `交易行在售最低价：${formatMarketPrice(lookup.value.price)}（${props.server} · ${clock} 更新，点击可刷新）`;
     }
     if (displayStatus.value === "empty") return `${props.server}交易行当前没有查到报价，点击可重试`;
     if (displayStatus.value === "error") return `查询失败：${marketPriceCatalogState.error || "网络错误"}，点击可重试`;

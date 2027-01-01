@@ -18,6 +18,20 @@ export const getRecordGender = (record: MonsterSkillRecord): Gender => (record.s
 
 const getStoredGuid = (role: Role) => role.guid || (role as LegacyRole).fengyingGuid || "";
 
+/** 插件里的角色数据时间（秒 → 毫秒）；缺失时视为 0（未知）。 */
+export const getRecordDataTime = (record: MonsterSkillRecord) => (record.time > 0 ? record.time * 1000 : 0);
+
+/**
+ * 已有角色有目录同步时间时，只接受更晚的插件数据；时间相同也视为不更新。
+ * 手工创建或旧版没有记录时间的角色允许覆盖，并在导入后写入本次插件时间。
+ * 手工编辑不会修改 snapshotTime，因此仍以最近一次目录同步时间为准。
+ */
+export const canApplyRecordToRole = (role: Role, record: MonsterSkillRecord) => {
+    const existingTime = Number(role.snapshotTime) || 0;
+    if (existingTime <= 0) return true;
+    return getRecordDataTime(record) > existingTime;
+};
+
 export const findExistingRole = (roles: Role[], record: MonsterSkillRecord) => {
     if (record.guid) {
         const byGuid = roles.find((role) => getStoredGuid(role) === record.guid);
@@ -72,14 +86,21 @@ export const attachBagBooksToRecords = (
 export const importMonsterRecords = (
     roleStore: { roles: Role[]; blockedGuids?: string[] },
     records: MonsterSkillRecord[]
-): { added: number; updated: number; skipped: number } => {
+): { added: number; updated: number; skipped: number; older: number } => {
     let added = 0;
     let updated = 0;
     let skipped = 0;
+    let older = 0;
     const blocked = new Set(roleStore.blockedGuids || []);
     for (const record of records) {
         if (record.guid && blocked.has(record.guid)) {
             skipped++;
+            continue;
+        }
+        const exist = findExistingRole(roleStore.roles, record);
+        if (exist && !canApplyRecordToRole(exist, record)) {
+            // 这份插件记录比本地/云端已记录的更新时间更早或相同，整条跳过，避免旧数据覆盖新数据。
+            older++;
             continue;
         }
         const skills = Object.entries(record.levels)
@@ -90,7 +111,6 @@ export const importMonsterRecords = (
         const schoolId = getSchoolIdByForceId(record.force);
         const account = getRecordAccount(record);
         const gender = getRecordGender(record);
-        const exist = findExistingRole(roleStore.roles, record);
         if (exist) {
             exist.guid = record.guid;
             exist.name = record.name;
@@ -141,5 +161,5 @@ export const importMonsterRecords = (
             added++;
         }
     }
-    return { added, updated, skipped };
+    return { added, updated, skipped, older };
 };

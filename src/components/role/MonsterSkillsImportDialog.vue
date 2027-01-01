@@ -91,7 +91,12 @@
                             <div class="u-record-meta">
                                 数据时间：{{ formatMonsterSnapshotTime(record.time) }}
                                 <n-tag v-if="isBlocked(record)" size="small" type="error" round>已屏蔽统计</n-tag>
-                                <n-tag v-else-if="existingRole(record)" size="small" type="warning" round>已有角色：覆盖更新统计</n-tag>
+                                <n-tag v-else-if="willSkipOlder(record)" size="small" type="default" round>
+                                    已有较新记录：本次不覆盖
+                                </n-tag>
+                                <n-tag v-else-if="existingRole(record)" size="small" type="warning" round>
+                                    已有角色：覆盖更新统计
+                                </n-tag>
                                 <n-tag v-else size="small" type="success" round>新角色</n-tag>
                             </div>
                             <div v-if="record.inventory !== undefined" class="u-record-meta">
@@ -165,7 +170,12 @@ import {
 } from "@/utils/monsterSkillsDb";
 import { getSchoolNameByForceId } from "@/utils/game";
 import { resolveGameRootDirectory } from "@/utils/gameDirectory";
-import { attachBagBooksToRecords, findExistingRole, importMonsterRecords } from "@/utils/monsterImport";
+import {
+    attachBagBooksToRecords,
+    canApplyRecordToRole,
+    findExistingRole,
+    importMonsterRecords,
+} from "@/utils/monsterImport";
 import {
     attachMingyiProgressToRecords,
     formatMonsterProgressText,
@@ -210,6 +220,10 @@ const toggleBlocked = (record: MonsterSkillRecord, checked: boolean) => {
 };
 
 const existingRole = (record: MonsterSkillRecord) => findExistingRole(roleStore.roles, record);
+const willSkipOlder = (record: MonsterSkillRecord) => {
+    const existing = existingRole(record);
+    return Boolean(existing && !canApplyRecordToRole(existing, record));
+};
 
 const reset = () => {
     error.value = "";
@@ -309,7 +323,15 @@ const onSelectDbFile = (event: Event) => {
 
 const onImport = () => {
     const result = importMonsterRecords(roleStore, selectedRecords.value);
-    message.success(`导入完成：新增 ${result.added} 个角色，更新 ${result.updated} 个角色的技能`);
+    const skippedParts = [
+        result.older ? `${result.older} 个文件数据较旧` : "",
+        result.skipped ? `${result.skipped} 个已屏蔽` : "",
+    ].filter(Boolean);
+    message.success(
+        `导入完成：新增 ${result.added} 个角色，更新 ${result.updated} 个角色${
+            skippedParts.length ? `，跳过 ${skippedParts.join("、")}` : ""
+        }`
+    );
     visible.value = false;
 };
 

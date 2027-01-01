@@ -220,11 +220,16 @@ const runAutoImport = async (signature: string) => {
         localStorage.setItem(SIGNATURE_KEY, signature);
         autoImportState.lastImportedAt = Date.now();
         const changedCount = result.updated + result.added;
+        const skippedParts = [
+            result.skipped ? `屏蔽跳过 ${result.skipped} 个` : "",
+            result.older ? `${result.older} 个文件数据较旧未覆盖` : "",
+        ].filter(Boolean);
+        const skippedText = skippedParts.length ? `，${skippedParts.join("，")}` : "";
         autoImportState.lastResult = changedCount
-            ? `更新 ${result.updated} 个角色${result.added ? `，新增 ${result.added} 个` : ""}${
-                  result.skipped ? `，屏蔽跳过 ${result.skipped} 个` : ""
-              }`
-            : `已屏蔽统计，跳过 ${result.skipped} 个角色`;
+            ? `更新 ${result.updated} 个角色${result.added ? `，新增 ${result.added} 个` : ""}${skippedText}`
+            : skippedParts.length
+              ? `未更新：${skippedParts.join("，")}`
+              : "没有需要更新的角色";
         const warnings = [
             bagWarning ? `背包统计读取失败：${bagWarning}` : "",
             progressWarning ? `百战次数读取失败：${progressWarning}` : "",
@@ -234,11 +239,13 @@ const runAutoImport = async (signature: string) => {
         if (changedCount) {
             notify(
                 `检测到游戏数据变化，已自动读取并更新 ${result.updated} 个角色${result.added ? `，新增 ${result.added} 个` : ""}${
-                    result.skipped ? `，已屏蔽跳过 ${result.skipped} 个` : ""
+                    skippedParts.length ? `，${skippedParts.join("，")}` : ""
                 }`
             );
-        } else if (result.skipped) {
-            notify(`检测到已屏蔽统计的角色数据变化，已按记忆跳过 ${result.skipped} 个角色`);
+        } else if (skippedParts.length) {
+            const older = result.older ? `${result.older} 个角色的插件数据较旧，未覆盖已有较新记录` : "";
+            const blockedText = result.skipped ? `已屏蔽跳过 ${result.skipped} 个角色` : "";
+            notify([older, blockedText].filter(Boolean).join("；"));
         }
     } catch (error) {
         const text = messageOf(error);

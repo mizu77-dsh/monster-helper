@@ -55,6 +55,14 @@ const isRemoteCacheFresh = (lastFetchAt: number, hasData: boolean) => {
     return Boolean(lastFetchAt && hasData && lastFetchAt + remoteCacheDuration > Date.now());
 };
 
+// 旧版本会把技能列表缓存在 localStorage。升级后若缓存中缺少详情字段，
+// 不能把它当作可用缓存，否则 6 小时内会一直显示“无颜色 / 暂无技能描述”。
+const hasSkillDetailCache = (skills: MonsterSkill[]) =>
+    skills.every(
+        (skill) =>
+            "description" in skill && "helpDesc" in skill && "tooltip" in skill && "color" in skill
+    );
+
 const getNextWeeklyMapExpireAt = (now = new Date()) => {
     const expireAt = new Date(now);
     const daysUntilMonday = (8 - expireAt.getDay()) % 7;
@@ -212,6 +220,7 @@ export const useGameStore = defineStore("game", {
                 this.lastUpdatedAt + remoteCacheDuration > Date.now() &&
                 this.skills.length &&
                 this.skills.every((skill) => "inSkillId" in skill) &&
+                hasSkillDetailCache(this.skills) &&
                 this.lastUpdateVersion === (await getCurrentVersion())
             ) {
                 if (needsSpecialBookRefresh(this.books)) {

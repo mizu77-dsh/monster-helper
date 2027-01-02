@@ -1,10 +1,13 @@
 /**
  * 百战技能详情（距离 / 冷却 / 颜色 / 效果）。
  *
- * 技能 ID 与当前百战技能表来自魔盒：`/monster/skills` 的快照里有
- * `ParsedSkill.desc` 和 `ParsedSkill.tooltip`，技能颜色用 `nColor`。
- * 这里只做展示前的文本整理，不改动原始数据。
+ * 技能 ID、tooltip 和颜色来自魔盒 `/monster/skills` 快照；但该接口的
+ * `ParsedSkill.desc` 目前只给 10 档数值，缺少 11–13 重。完整 13 档数值取自
+ * 《50级·第一赛季百战玩家技能》的 167 个技能段落，按技能 ID 存放在
+ * skillDescriptions.json 中。这里只做展示前的文本整理，不改动原始数据。
  */
+import skillDescriptions from "@/assets/data/skillDescriptions.json";
+
 export interface SkillDetailInfo {
     colorKey: number;
     colorName: string;
@@ -26,6 +29,7 @@ const SKILL_COLORS: Record<number, { name: string; hex: string }> = {
     6: { name: "紫色", hex: "#ae6cff" },
     7: { name: "黑色", hex: "#4a4a4a" },
 };
+const FULL_SKILL_DESCRIPTIONS = skillDescriptions as Record<string, string>;
 
 const stripHtml = (value: string) =>
     value
@@ -53,10 +57,9 @@ const formatScaledValue = (raw: string) => {
 };
 
 /**
- * 技能描述里的 `[13/18/.../453]` 是各重数的数值。
- * 当前重数按魔盒 ParsedSkill.tooltip 标注的第十三重取数组末尾
- * （长于技能重数的后半段数据不参与百战取值）；超过当前重数则取最后一个。
- * 当前重数的那个数值加粗高亮，其余数值弱化显示。
+ * 技能描述里的 `[a/b/...]` 按重数依次列出 1–13 重的数值。
+ * 当前重数对应索引 level - 1；不传重数或 level=0 时不高亮。
+ * 当前重数的数值加粗高亮，其余数值（包括高于当前重数的）继续显示并弱化。
  */
 export const formatSkillDescriptionHtml = (
     description: string,
@@ -122,6 +125,8 @@ export const getSkillDetailInfo = (skill: MonsterSkill | undefined | null): Skil
     const colorKey = Number(skill.color) || 0;
     const color = SKILL_COLORS[colorKey];
 
+    const description = FULL_SKILL_DESCRIPTIONS[String(skill.id)] ?? skill.description ?? "";
+
     return {
         colorKey,
         colorName: color?.name || "无颜色",
@@ -129,7 +134,7 @@ export const getSkillDetailInfo = (skill: MonsterSkill | undefined | null): Skil
         distance,
         cooldown,
         castTime,
-        description: String(skill.description || "")
+        description: String(description)
             .replace(/\\n/g, "\n")
             .replace(/\r\n/g, "\n")
             .trim(),

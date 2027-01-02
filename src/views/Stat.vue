@@ -108,6 +108,7 @@
 
 <script setup lang="ts">
 import RoleDetailDialog from "@/components/role/RoleDetailDialog.vue";
+import SkillDetailPopover from "@/components/role/SkillDetailPopover.vue";
 import StatSetting from "@/components/stat/Setting.vue";
 import StatProfileManageDialog from "@/components/stat/StatProfileManageDialog.vue";
 import TeachList from "@/components/role/TeachList.vue";
@@ -314,11 +315,20 @@ const columns = computed(() => {
                 if (item.type === "skill") {
                     if (item.withIcon) {
                         divContent.push(
-                            h(resolveComponent("n-image"), {
-                                previewDisabled: true,
-                                src: iconLink(useGameStore().getSkillById(item.skillId)?.icon || 0),
-                                style: "width: 20px; height: 20px",
-                            })
+                            h(
+                                SkillDetailPopover,
+                                { skillId: item.skillId, trigger: "hover" },
+                                {
+                                    default: () =>
+                                        h(resolveComponent("n-image"), {
+                                            previewDisabled: true,
+                                            src: iconLink(
+                                                useGameStore().getSkillById(item.skillId)?.icon || 0
+                                            ),
+                                            style: "width: 20px; height: 20px",
+                                        }),
+                                }
+                            )
                         );
                     }
                     if (item.withLabel) {

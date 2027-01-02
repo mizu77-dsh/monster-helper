@@ -5,7 +5,9 @@
             <div class="u-head-text">
                 <div class="u-title">{{ name || skill?.name }}</div>
                 <div class="u-sub">
-                    <span class="u-current-level">当前 {{ skillLevelLabel[level] }}</span>
+                    <span v-if="level !== null && level !== undefined" class="u-current-level">
+                        当前 {{ skillLevelLabel[level] }}
+                    </span>
                     <span class="u-sub-color">
                         <span
                             class="u-color-dot"
@@ -47,16 +49,21 @@ import { skillLevelLabel } from "@/assets/data/game";
 import { iconLink } from "@/utils/game";
 import { formatSkillDescriptionHtml, type SkillDetailInfo } from "@/utils/skillInfo";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     name?: string;
-    level: number;
+    /** 传 null / 不传时只展示技能详情：不显示当前重数，也不突出任何重数数值。 */
+    level?: number | null;
     details: SkillDetailInfo;
-    books: number[];
+    books?: number[];
     skill?: MonsterSkill;
     sheet?: boolean;
-}>();
+}>(), {
+    books: () => [],
+});
 
-const descriptionHtml = computed(() => formatSkillDescriptionHtml(props.details.description, props.level));
+const descriptionHtml = computed(() =>
+    formatSkillDescriptionHtml(props.details.description, props.level)
+);
 </script>
 
 <style lang="less" scoped>

@@ -56,7 +56,12 @@
                             </template>
                         </n-button>
                     </p>
-                    <skill-list v-if="role?.skills?.length" class="m-role-skills" :skills="role.skills"></skill-list>
+                    <skill-list
+                        v-if="role?.skills?.length"
+                        class="m-role-skills"
+                        :skills="role.skills"
+                        :inventory="role.inventory"
+                    ></skill-list>
                     <div v-else class="m-empty">暂未记录技能，点击上方按钮更新技能列表</div>
                     <p class="m-section-title">
                         <n-text>角色背包</n-text>

@@ -58,7 +58,10 @@ const formatScaledValue = (raw: string) => {
  * （长于技能重数的后半段数据不参与百战取值）；超过当前重数则取最后一个。
  * 当前重数的那个数值加粗高亮，其余数值弱化显示。
  */
-export const formatSkillDescriptionHtml = (description: string, level: number) => {
+export const formatSkillDescriptionHtml = (
+    description: string,
+    level?: number | null
+) => {
     const text = String(description || "").replace(/\\n/g, "\n").replace(/\r\n/g, "\n");
     const arrayPattern = /\[(\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)+)\]/g;
     let cursor = 0;
@@ -67,7 +70,8 @@ export const formatSkillDescriptionHtml = (description: string, level: number) =
         const index = match.index ?? 0;
         html += escapeHtml(text.slice(cursor, index));
         const values = match[1].split("/").map((value) => value.trim());
-        const currentIndex = level > 0 ? Math.min(level, values.length) - 1 : -1;
+        const currentIndex =
+            typeof level === "number" && level > 0 ? Math.min(level, values.length) - 1 : -1;
         const rendered = values.map((value, valueIndex) => {
             const content = escapeHtml(formatScaledValue(value));
             return valueIndex === currentIndex

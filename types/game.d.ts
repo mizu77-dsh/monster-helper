@@ -7,6 +7,12 @@ interface MonsterSkill {
     belongBoss?: string[];
     books?: MonsterSkillBook[];
     searchKey?: string;
+    /** 魔盒技能库的描述、摘要和原始 tooltip 行（用于详情浮层）。 */
+    description?: string;
+    helpDesc?: string;
+    tooltip?: string[][];
+    /** nColor：百战技能颜色分类（0 未分类，1 无颜色，2 黄，3 蓝，4 绿，5 红，6 紫，7 黑）。 */
+    color?: number;
 }
 
 interface MonsterBoss {

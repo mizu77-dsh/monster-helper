@@ -53,6 +53,10 @@ export const getMonsterSkills = async () => {
                         name: raw.szSkillName,
                         gender: sexMap[raw.nSex || 0] || null, // 技能性别
                         searchKey: getSearchKey(raw.szSkillName),
+                        description: raw.ParsedSkill?.desc || raw.Skill?.Desc || "",
+                        helpDesc: raw.Skill?.HelpDesc || "",
+                        tooltip: raw.ParsedSkill?.tooltip || [],
+                        color: raw.nColor || 0,
                     };
                     for (const bossName of raw.szBossName.split(";")) {
                         if (!bossName) continue;

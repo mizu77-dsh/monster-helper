@@ -132,48 +132,76 @@
                                 </n-text>
                             </div>
                             <div class="m-boss-skill-list">
-                                <div
+                                <n-popover
                                     v-for="skill in row.skillList"
                                     :key="skill.id"
-                                    class="m-boss-skill"
-                                    :class="{ 'is-addon': skill.isAddon }"
+                                    trigger="hover"
+                                    :disabled="useTapSkillPopover"
+                                    placement="top"
+                                    :width="skillPopoverWidth"
+                                    :delay="160"
+                                    :duration="120"
+                                    :keep-alive-on-hover="true"
+                                    :show-arrow="false"
+                                    raw
                                 >
-                                    <div class="u-icon-wrap">
-                                        <n-image
-                                            class="u-icon"
-                                            :preview-disabled="true"
-                                            :src="iconLink(gameStore.getSkillById(skill.id)?.icon)"
-                                        ></n-image>
-                                        <n-text class="u-level">{{ skillLevelLabel[skill.level] }}</n-text>
-                                    </div>
-                                    <n-text class="u-name">
-                                        <n-tooltip v-if="skill.book.length > 0" placement="top">
-                                            <template #trigger>
-                                                <n-icon class="u-book-tip">
+                                    <template #trigger>
+                                        <div
+                                            class="m-boss-skill"
+                                            :class="{ 'is-addon': skill.isAddon }"
+                                            @click="onSkillTileClick(skill)"
+                                        >
+                                            <div class="u-icon-wrap">
+                                                <n-image
+                                                    class="u-icon"
+                                                    :preview-disabled="true"
+                                                    :src="iconLink(gameStore.getSkillById(skill.id)?.icon)"
+                                                ></n-image>
+                                                <n-text class="u-level">{{ skillLevelLabel[skill.level] }}</n-text>
+                                            </div>
+                                            <n-text class="u-name">
+                                                <n-icon v-if="skill.book.length > 0" class="u-book-tip">
                                                     <i-mingcute:alert-diamond-fill />
                                                 </n-icon>
-                                            </template>
-                                            <div class="m-boss-skill__tooltip">
-                                                包里有书：{{
-                                                    skill.book.map((level) => skillLevelLabel[level]).join("、")
-                                                }}
-                                            </div>
-                                        </n-tooltip>
-                                        {{ gameStore.getSkillById(skill.id)?.name }}
-                                    </n-text>
-                                    <market-price-tag
-                                        v-if="skill.purplePriceCandidates.length > 0"
-                                        class="u-purple-price"
-                                        :server="row.server"
-                                        :candidates="skill.purplePriceCandidates"
-                                        :title="gameStore.getSkillById(skill.id)?.name || ''"
-                                        compact
+                                                {{ gameStore.getSkillById(skill.id)?.name }}
+                                            </n-text>
+                                            <market-price-tag
+                                                v-if="skill.purplePriceCandidates.length > 0"
+                                                class="u-purple-price"
+                                                :server="row.server"
+                                                :candidates="skill.purplePriceCandidates"
+                                                :title="gameStore.getSkillById(skill.id)?.name || ''"
+                                                compact
+                                            />
+                                        </div>
+                                    </template>
+                                    <skill-detail-card
+                                        :name="gameStore.getSkillById(skill.id)?.name || ''"
+                                        :level="skill.level"
+                                        :details="skill.details"
+                                        :books="skill.book"
+                                        :skill="gameStore.getSkillById(skill.id)"
                                     />
-                                </div>
+                                </n-popover>
                             </div>
                         </div>
                     </div>
                 </n-card>
+            </div>
+        </div>
+        <div v-if="mobileSkill" class="m-skill-sheet-mask" @click.self="mobileSkill = null">
+            <div class="m-skill-sheet" role="dialog" aria-modal="true" aria-label="技能详情">
+                <button class="m-skill-sheet__close" type="button" aria-label="关闭" @click="mobileSkill = null">
+                    ×
+                </button>
+                <skill-detail-card
+                    :name="gameStore.getSkillById(mobileSkill.id)?.name || ''"
+                    :level="mobileSkill.level"
+                    :details="mobileSkill.details"
+                    :books="mobileSkill.book"
+                    :skill="gameStore.getSkillById(mobileSkill.id)"
+                    sheet
+                />
             </div>
         </div>
     </div>
@@ -193,7 +221,9 @@ import { getBossDropSkillEntries } from "@/utils/boss-drop";
 import { iconLink } from "@/utils/game";
 import { getSearchKey, matchSearch } from "@/utils/search";
 import { getMarketPriceItemId } from "@/utils/marketPrice";
+import { getSkillDetailInfo, type SkillDetailInfo } from "@/utils/skillInfo";
 import MarketPriceTag from "@/components/common/MarketPriceTag.vue";
+import SkillDetailCard from "@/components/role/SkillDetailCard.vue";
 import { chain, orderBy } from "lodash";
 import type { SelectOption } from "naive-ui";
 
@@ -203,7 +233,26 @@ const gameStore = useGameStore();
 const roleStore = useRoleStore();
 const settingStore = useSettingStore();
 
-/** 全部紫色招式要诀按技能归类；首领页按技能当前重数取同重数的紫书价格。 */
+const viewportWidth = ref(typeof window !== "undefined" ? window.innerWidth : 1280);
+const coarsePointer = ref(
+    typeof window !== "undefined" && window.matchMedia("(hover: none), (pointer: coarse)").matches
+);
+let coarsePointerMedia: MediaQueryList | null = null;
+const updateViewportWidth = () => {
+    if (typeof window !== "undefined") viewportWidth.value = window.innerWidth;
+};
+const updateCoarsePointer = () => {
+    coarsePointer.value = coarsePointerMedia?.matches ?? false;
+};
+// 桌面用悬停浮层，手机/触屏改成点击打开。
+const useTapSkillPopover = computed(() => coarsePointer.value || viewportWidth.value <= 768);
+const skillPopoverWidth = computed(() => Math.min(380, Math.max(240, viewportWidth.value - 24)));
+const mobileSkill = shallowRef<SkillItem | null>(null);
+const onSkillTileClick = (skill: SkillItem) => {
+    if (useTapSkillPopover.value) mobileSkill.value = skill;
+};
+
+/** 全部紫色招式要诀按技能归类；首领页按“下次提升所需”的重数取价。 */
 const purpleBookCandidatesBySkill = computed(() => {
     const result = new Map<number, { level: number | null; itemId: string; name: string }[]>();
     for (const book of gameStore.books || []) {
@@ -416,6 +465,7 @@ function createRoleRow(role: Role, boss: string): RoleBossRow | null {
                 level,
                 book,
                 purplePriceCandidates,
+                details: getSkillDetailInfo(gameStore.getSkillById(skill.id)),
                 isExtra: noSpiritEnduranceSkills.has(skill.id),
                 isAddon: noThreeLevelSpiritEnduranceSkills.has(skill.id),
                 searchKey: getSearchKey(skill.name),
@@ -569,6 +619,12 @@ function updateRouteRole(roleIds: string[]) {
 watch(selectedRoleIds, updateRouteRole);
 
 onMounted(async () => {
+    updateViewportWidth();
+    coarsePointerMedia = window.matchMedia("(hover: none), (pointer: coarse)");
+    coarsePointer.value = coarsePointerMedia.matches;
+    coarsePointerMedia.addEventListener?.("change", updateCoarsePointer);
+    window.addEventListener("resize", updateViewportWidth);
+
     const routeRoleId = route.params.roleId as string | undefined;
     selectedRoleIds.value = routeRoleId ? [routeRoleId] : [];
     isLoadingWeeklyMap.value = true;
@@ -579,6 +635,11 @@ onMounted(async () => {
     } finally {
         isLoadingWeeklyMap.value = false;
     }
+});
+
+onBeforeUnmount(() => {
+    coarsePointerMedia?.removeEventListener?.("change", updateCoarsePointer);
+    window.removeEventListener("resize", updateViewportWidth);
 });
 
 interface DutyInfo {
@@ -620,12 +681,46 @@ interface SkillItem {
     level: number;
     book: number[];
     purplePriceCandidates: { itemId: string; name: string }[];
+    details: SkillDetailInfo;
     isExtra: boolean;
     isAddon: boolean;
     searchKey: string;
 }
 </script>
 <style lang="less" scoped>
+.m-skill-sheet-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    background: rgba(0, 0, 0, 0.48);
+}
+
+.m-skill-sheet {
+    position: relative;
+    width: min(360px, 100%);
+}
+
+.m-skill-sheet__close {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    z-index: 1;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: #8a949f;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+}
+
 .p-stat-boss {
     display: flex;
     flex-direction: column;

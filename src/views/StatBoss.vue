@@ -95,7 +95,7 @@
         </n-flex>
         <div class="m-boss-list__wrapper">
             <n-empty v-if="selectedRoles.length === 0" description="请选择角色查看首领需求" />
-            <n-empty v-else-if="renderData.length === 0" description="没有匹配的首领需求" />
+            <n-empty v-else-if="renderData.length === 0" :description="bossEmptyDescription" />
             <div v-else class="m-boss-list">
                 <n-card v-for="item in renderData" :key="item.boss" class="m-boss-card">
                     <template #header>
@@ -269,6 +269,14 @@ const purpleBookCandidatesBySkill = computed(() => {
 });
 
 const searchValue = shallowRef("");
+const bossEmptyDescription = computed(() => {
+    if (searchValue.value.trim()) return "没有匹配的首领需求";
+    const { hiddenCollectedSkill, hiddenCollectedBoss } = settingStore.statBoss;
+    if (hiddenCollectedSkill || hiddenCollectedBoss) {
+        return "没有符合条件的首领需求（已隐藏已收集技能或首领）";
+    }
+    return "没有匹配的首领需求";
+});
 const selectedRoleIds = shallowRef<string[]>([]);
 const isLoadingWeeklyMap = shallowRef(false);
 
@@ -383,6 +391,28 @@ const listData = computed<ListItem[]>(() => {
 const renderData = computed<ListItem[]>(() => {
     const { collectLevel, dutyFloorLimit, hiddenAddon, hiddenCollectedBoss, hiddenCollectedSkill } =
         settingStore.statBoss;
+    const keyword = searchValue.value.trim();
+
+    // 搜索时忽略隐藏/筛选条件：否则已收集技能会先被过滤掉，用户明确搜它的名字也找不到。
+    if (keyword) {
+        return listData.value
+            .map((item) => {
+                if (matchSearch(keyword, item.searchKey)) return item;
+
+                const roleRows = item.roleRows
+                    .map((row) => {
+                        if (matchSearch(keyword, row.searchKey)) return row;
+                        const skillList = row.skillList.filter((skill) =>
+                            matchSearch(keyword, skill.searchKey)
+                        );
+                        return skillList.length ? { ...row, skillList } : null;
+                    })
+                    .filter((row): row is RoleBossRow => Boolean(row));
+
+                return roleRows.length ? { ...item, roleRows } : null;
+            })
+            .filter((item): item is ListItem => Boolean(item));
+    }
 
     let result = listData.value.map((item) => ({
         ...item,
@@ -406,23 +436,7 @@ const renderData = computed<ListItem[]>(() => {
         result = result.filter((item) => item.roleRows.length > 0);
     }
 
-    if (!searchValue.value) return result;
-
-    return result
-        .map((item) => {
-            if (matchSearch(searchValue.value, item.searchKey)) return item;
-
-            const roleRows = item.roleRows
-                .map((row) => {
-                    if (matchSearch(searchValue.value, row.searchKey)) return row;
-                    const skillList = row.skillList.filter((skill) => matchSearch(searchValue.value, skill.searchKey));
-                    return skillList.length ? { ...row, skillList } : null;
-                })
-                .filter((row): row is RoleBossRow => Boolean(row));
-
-            return roleRows.length ? { ...item, roleRows } : null;
-        })
-        .filter((item): item is ListItem => Boolean(item));
+    return result;
 });
 
 function createRoleRow(role: Role, boss: string): RoleBossRow | null {
